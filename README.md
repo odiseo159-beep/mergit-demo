@@ -31,3 +31,21 @@ agent comments on the pull request with the amount, the evidence hash and the
 transaction on GIWA Sepolia.
 
 New here? See [CONTRIBUTING.md](CONTRIBUTING.md) for how to get paid.
+
+## Usage: split and grossFor
+
+The escrow calculation utilities handle fees in basis points (1 bp = 0.01%):
+
+```javascript
+import { split, grossFor } from "./src/split.js";
+
+// Split a bounty amount into developer payout and protocol fee
+const { payout, fee } = split(500000000000000n, 150);
+// payout: 492500000000000n, fee: 7500000000000n
+
+// Smallest amount a funder must lock so the developer receives at least netTarget
+const gross = grossFor(492500000000000n, 150);
+// gross: 500000000000000n
+```
+
+`grossFor` rounds up so fee deductions never leave the developer a single wei short of their target.
