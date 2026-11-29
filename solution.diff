@@ -1,0 +1,184 @@
+diff --git a/src/parse-fund-command.js b/src/parse-fund-command.js
+new file mode 100644
+index 0000000..d3f5f45
+--- /dev/null
++++ b/src/parse-fund-command.js
+@@ -0,0 +1,68 @@
++// Parses an assistant fund command sentence into transaction details.
++import { parseEth } from "./parse-eth.js";
++
++/**
++ * Turns a funding sentence into { wei, owner, repo, issue, url }.
++ * e.g. "put 0.0005 ETH on https://github.com/owner/repo/issues/12"
++ * @param {string} text
++ */
++export function parseFundCommand(text) {
++  if (typeof text !== "string") {
++    throw new TypeError("text must be a string");
++  }
++
++  const match = /^\s*put\s+(\S+)\s+eth\s+on\s+(\S+)\s*$/i.exec(text);
++  if (!match) {
++    throw new RangeError("text does not match required command pattern");
++  }
++
++  const wei = parseEth(match[1]);
++  if (wei === 0n) {
++    throw new RangeError("amount cannot be 0");
++  }
++
++  const rawLink = match[2];
++  let urlObj;
++  try {
++    const hasScheme = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(rawLink);
++    urlObj = new URL(hasScheme ? rawLink : `https://${rawLink}`);
++  } catch {
++    throw new RangeError("invalid issue link");
++  }
++
++  if (urlObj.protocol !== "http:" && urlObj.protocol !== "https:") {
++    throw new RangeError("protocol must be http or https");
++  }
++
++  const host = urlObj.hostname.toLowerCase();
++  if (host !== "github.com" && host !== "www.github.com") {
++    throw new RangeError("host must be github.com");
++  }
++
++  const parts = urlObj.pathname.split("/").filter(Boolean);
++  if (parts.length !== 4) {
++    throw new RangeError("invalid GitHub issue link path");
++  }
++
++  const [owner, repo, type, issueStr] = parts;
++  if (type !== "issues") {
++    throw new RangeError("link must be a GitHub issue, not a pull request or other resource");
++  }
++
++  if (!/^\d+$/.test(issueStr)) {
++    throw new RangeError("issue number must be digits");
++  }
++
++  const issue = parseInt(issueStr, 10);
++  if (issue <= 0) {
++    throw new RangeError("issue number must be greater than 0");
++  }
++
++  return {
++    wei,
++    owner,
++    repo,
++    issue,
++    url: `https://github.com/${owner}/${repo}/issues/${issue}`,
++  };
++}
+diff --git a/test/parse-fund-command.test.js b/test/parse-fund-command.test.js
+new file mode 100644
+index 0000000..5150750
+--- /dev/null
++++ b/test/parse-fund-command.test.js
+@@ -0,0 +1,104 @@
++import { test } from "node:test";
++import assert from "node:assert/strict";
++import { parseFundCommand } from "../src/parse-fund-command.js";
++
++test("parses standard funding command with full url", () => {
++  const result = parseFundCommand("put 0.0005 ETH on https://github.com/owner/repo/issues/12");
++  assert.deepEqual(result, {
++    wei: 500000000000000n,
++    owner: "owner",
++    repo: "repo",
++    issue: 12,
++    url: "https://github.com/owner/repo/issues/12",
++  });
++});
++
++test("parses whole eth amount", () => {
++  const result = parseFundCommand("put 1 ETH on https://github.com/foo/bar/issues/42");
++  assert.equal(result.wei, 10n ** 18n);
++  assert.equal(result.owner, "foo");
++  assert.equal(result.repo, "bar");
++  assert.equal(result.issue, 42);
++  assert.equal(result.url, "https://github.com/foo/bar/issues/42");
++});
++
++test("is case-insensitive for put, eth and on", () => {
++  const result = parseFundCommand("PUT 0.05 eth On https://github.com/owner/repo/issues/99");
++  assert.equal(result.wei, 50000000000000000n);
++  assert.equal(result.issue, 99);
++});
++
++test("handles extra spaces around and between words", () => {
++  const result = parseFundCommand("   put   0.001   ETH    on    https://github.com/owner/repo/issues/7   ");
++  assert.equal(result.wei, 1000000000000000n);
++  assert.equal(result.issue, 7);
++});
++
++test("cleans links without https:// or www.", () => {
++  const r1 = parseFundCommand("put 0.0005 ETH on github.com/owner/repo/issues/12");
++  assert.equal(r1.url, "https://github.com/owner/repo/issues/12");
++
++  const r2 = parseFundCommand("put 0.0005 ETH on www.github.com/owner/repo/issues/12");
++  assert.equal(r2.url, "https://github.com/owner/repo/issues/12");
++});
++
++test("cleans links with trailing slashes, queries, and fragments", () => {
++  const r1 = parseFundCommand("put 0.0005 ETH on https://github.com/owner/repo/issues/12/");
++  assert.equal(r1.url, "https://github.com/owner/repo/issues/12");
++
++  const r2 = parseFundCommand("put 0.0005 ETH on github.com/owner/repo/issues/12?foo=bar#comment-123");
++  assert.equal(r2.url, "https://github.com/owner/repo/issues/12");
++
++  const r3 = parseFundCommand("put 0.0005 ETH on www.github.com/owner/repo/issues/12/?query=1#frag");
++  assert.equal(r3.url, "https://github.com/owner/repo/issues/12");
++});
++
++test("rejects amount of 0", () => {
++  assert.throws(() => parseFundCommand("put 0 ETH on https://github.com/owner/repo/issues/12"), RangeError);
++  assert.throws(() => parseFundCommand("put 0.0 ETH on https://github.com/owner/repo/issues/12"), RangeError);
++});
++
++test("rejects negative amount", () => {
++  assert.throws(() => parseFundCommand("put -1 ETH on https://github.com/owner/repo/issues/12"), RangeError);
++});
++
++test("rejects invalid amounts", () => {
++  assert.throws(() => parseFundCommand("put abc ETH on https://github.com/owner/repo/issues/12"), RangeError);
++});
++
++test("rejects pull request links", () => {
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on https://github.com/owner/repo/pull/12"), RangeError);
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on github.com/owner/repo/pull/12"), RangeError);
++});
++
++test("rejects links from another host", () => {
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on https://gitlab.com/owner/repo/issues/12"), RangeError);
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on bitbucket.org/owner/repo/issues/12"), RangeError);
++});
++
++test("rejects links without an issue number", () => {
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on https://github.com/owner/repo/issues"), RangeError);
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on https://github.com/owner/repo/issues/"), RangeError);
++  assert.throws(() => parseFundCommand("put 0.0005 ETH on https://github.com/owner/repo/issues/abc"), RangeError);
++});
++
++test("rejects sentences that do not match the pattern", () => {
++  const bad = [
++    "send 0.0005 ETH to https://github.com/owner/repo/issues/12",
++    "put 0.0005 ETH",
++    "put 0.0005 ETH on",
++    "put 0.0005 BTC on https://github.com/owner/repo/issues/12",
++    "put 0.0005 ETH on https://github.com/owner/repo/issues/12 extra words",
++    "",
++    "hello world",
++  ];
++  for (const b of bad) {
++    assert.throws(() => parseFundCommand(b), RangeError);
++  }
++});
++
++test("rejects non-string inputs", () => {
++  for (const bad of [null, undefined, 123, 123n, {}, [], true]) {
++    assert.throws(() => parseFundCommand(bad), TypeError);
++  }
++});
