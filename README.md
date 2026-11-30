@@ -31,3 +31,20 @@ agent comments on the pull request with the amount, the evidence hash and the
 transaction on GIWA Sepolia.
 
 New here? See [CONTRIBUTING.md](CONTRIBUTING.md) for how to get paid.
+## Library
+
+### `split(amount, feeBps)`
+Splits a bounty into the developer's payout and the protocol fee.
+
+**Example:**
+```js
+split(500000000000000n, 150) // { payout: 492500000000000n, fee: 7500000000000n }
+```
+
+### `grossFor(netTarget, feeBps)`
+Calculates the minimum amount to lock so the developer receives at least `netTarget` after the fee. Rounds up to ensure the target is met.
+
+**Example:**
+```js
+grossFor(1000n, 100) // 1010n
+```
