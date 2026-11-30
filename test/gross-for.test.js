@@ -50,3 +50,19 @@ test("round trip: what a funder locks always leaves the developer whole", () => 
     }
   }
 });
+
+test("rejects a netTarget that is a number", () => {
+  assert.throws(() => grossFor(1000, 150), TypeError);
+});
+
+test("rejects a negative netTarget", () => {
+  assert.throws(() => grossFor(-1n, 150), RangeError);
+});
+
+test("rejects a fee with decimal places like 1.5", () => {
+  assert.throws(() => grossFor(1_000n, 1.5), RangeError);
+});
+
+test("rejects a negative fee", () => {
+  assert.throws(() => grossFor(1_000n, -1), RangeError);
+});
