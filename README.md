@@ -31,3 +31,24 @@ agent comments on the pull request with the amount, the evidence hash and the
 transaction on GIWA Sepolia.
 
 New here? See [CONTRIBUTING.md](CONTRIBUTING.md) for how to get paid.
+## Library
+
+`src/split.js` holds the payout maths, mirroring the escrow contract. Amounts are
+`bigint` wei; the fee is in basis points (150 = 1.5%, the rate on GIWA Sepolia,
+capped at 500 = 5%).
+
+```js
+import { split, grossFor } from "./src/split.js";
+
+// Split a locked bounty into the developer's payout and the protocol fee.
+split(500000000000000n, 150);
+// { payout: 492500000000000n, fee: 7500000000000n }
+
+// Work out the smallest amount to lock so the developer receives a target.
+grossFor(492500000000000n, 150);
+// 499999999999999n — one wei less than the round 0.0005 ETH still pays in full.
+```
+
+`grossFor` rounds up because `split` rounds the fee down, so the payout is a
+ceiling function of the locked amount: the smallest lock that clears the target
+is the one to ask for, never a wei more.
