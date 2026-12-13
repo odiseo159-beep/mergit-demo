@@ -50,3 +50,19 @@ test("round trip: what a funder locks always leaves the developer whole", () => 
     }
   }
 });
+
+test("rejects a number where wei is expected", () => {
+  assert.throws(() => grossFor(1000, 150), TypeError);
+});
+
+test("rejects a negative target", () => {
+  assert.throws(() => grossFor(-1n, 150), RangeError);
+});
+
+test("rejects a fractional fee", () => {
+  assert.throws(() => grossFor(1_000n, 1.5), RangeError);
+});
+
+test("rejects a negative fee", () => {
+  assert.throws(() => grossFor(1_000n, -1), RangeError);
+});
